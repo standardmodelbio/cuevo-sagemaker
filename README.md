@@ -35,9 +35,11 @@ We tested the scorer on human chromosome 21 using a 20-species alignment with **
 | Whole chromosome | 38.72 s | 36.48 s | 313 s | 169 s |
 | Three intervals, 43,768 positions total | 38.84 s | 8.36 s | 257 s | 145 s |
 
-Both tracks matched the whole-chromosome result exactly at every position in the three intervals. For the two default tracks, CuEvo keeps the requested sites on the GPU when they fit and processes larger requests in blocks. You can submit the whole chromosome in either case. These timings come from two default-track runs in the seller account. On the earlier two-track Marketplace version, a separate buyer account reproduced the certification scores at all 256 positions in a synthetic alignment.
+Both tracks matched the whole-chromosome result exactly at every position in the three intervals. For the two default tracks, CuEvo keeps the requested sites on the GPU when they fit and processes larger requests in blocks. You can submit the whole chromosome in either case. These timings come from two default-track runs in the seller account.
 
 With **all seven outputs** on the same chromosome and A10G, the whole job took **15 min 17 s** from submission to completion and returned **10,594 conserved elements**. The two original tracks matched the earlier release at all 46,709,983 positions. A separate job requested five intervals covering 43,770 positions and took **15 min 20 s**. The phastCons probabilities matched exactly at every selected position. All 3 overlapping elements had the same chromosome-wide boundaries, including one that crossed a processing-block boundary. Requesting a small range still takes time for these outputs because CuEvo fits and decodes the conservation model across the whole contig.
+
+A separate subscribed buyer ran the four-species sample on the seven-output version. All six Zarr tracks matched the certification result exactly at all 256 positions. The buyer also recovered the same single conserved interval, from column 32 up to but excluding column 172.
 
 ## Run the sample
 
