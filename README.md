@@ -12,6 +12,20 @@ The analysis runs as a network-isolated SageMaker **training job** in your AWS a
 
 ## Performance on one GPU
 
+### CuEvo versus PHAST phyloP
+
+On an alignment of **241 species and 200,000 columns**, CuEvo scored **1,022× as many columns per second** on one NVIDIA A100 as PHAST `phyloP` did on one CPU core. Both ran the per-site likelihood-ratio test for conservation or acceleration. A CPU-only CuEvo run on the same workload measured 4.9× the PHAST throughput.
+
+| Implementation | Hardware | Alignment columns per second |
+| --- | --- | ---: |
+| PHAST 1.9.9 `phyloP --method LRT` | 1 CPU core | 686 |
+| CuEvo `phylop_lrt` | 1 CPU thread | 3,353 |
+| CuEvo `phylop_lrt` | 1 NVIDIA A100 (80 GB) | 700,820 |
+
+We measured these rates on a shared host using DNA simulated under the JC69 model and a single tree. CuEvo used single precision. The **1,022×** figure applies to phyloP scoring on this workload. For the other Marketplace track, `site_rate`, CuEvo processed **949,707 columns per second** on the same GPU. We did not time rate4site, so its relative speed is unknown.
+
+### End-to-end SageMaker runtime
+
 We tested the scorer on human chromosome 21 using a 20-species alignment with **46,709,983 positions**. On one NVIDIA A10G (`ml.g5.xlarge`), scoring the whole chromosome and writing both tracks took **36.48 seconds** after FASTA import. From job creation to results in S3, the run took **5 minutes 13 seconds**, including the wait for capacity. [UCSC hg38 alignment used for the benchmark](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/multiz20way/maf/)
 
 | Same chromosome and tree | FASTA import | Score and write tracks | Creation to completion | SageMaker billable time |
