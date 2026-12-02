@@ -1,6 +1,6 @@
 # CuEvo Site Statistics on Amazon SageMaker
 
-CuEvo compares aligned DNA from several species and scores how quickly each position has changed over evolution. Give it an alignment and a species tree. You get two tracks, one showing evidence for conservation or faster evolution (`phyloP`) and one estimating the relative substitution rate (`site_rate`).
+CuEvo compares aligned DNA from several species and scores how quickly each position has changed over evolution. Give it an alignment and a species tree. Choose up to seven results, from a score at each base to a list of complete conserved elements. By default you get evidence for conservation or faster evolution (`phyloP`) and an estimated substitution rate (`site_rate`).
 
 You can use CuEvo to:
 
@@ -12,32 +12,36 @@ The analysis runs as a network-isolated SageMaker **training job** in your AWS a
 
 ## Performance on one GPU
 
-### CuEvo versus PHAST phyloP
+### Individual statistics versus PHAST and GERP++
 
-On an alignment of **241 species and 200,000 columns**, CuEvo scored **1,022× as many columns per second** on one NVIDIA A100 as PHAST `phyloP` did on one CPU core. Both ran the per-site likelihood-ratio test for conservation or acceleration. A CPU-only CuEvo run on the same workload measured 4.9× the PHAST throughput.
+On an alignment of **241 species and 200,000 columns**, we timed each CuEvo method on one NVIDIA A100 (80 GB) and its reference tool on one CPU core. The numbers below are alignment columns per second.
 
-| Implementation | Hardware | Alignment columns per second |
-| --- | --- | ---: |
-| PHAST 1.9.9 `phyloP --method LRT` | 1 CPU core | 686 |
-| CuEvo `phylop_lrt` | 1 CPU thread | 3,353 |
-| CuEvo `phylop_lrt` | 1 NVIDIA A100 (80 GB) | 700,820 |
+| Statistic | Reference implementation | Reference CPU | CuEvo GPU | CuEvo speedup |
+| --- | --- | ---: | ---: | ---: |
+| Conservation or acceleration at one site | PHAST 1.9.9 `phyloP --method LRT` | 686 | 700,820 | **1,022×** |
+| Probability that a site is conserved | PHAST `phastCons --estimate-rho` | 1,201 | 1,244,660 | **1,036×** |
+| GERP rejected substitutions | GERP++ `gerpcol` | 2,698 | 851,200 | **316×** |
 
-We measured these rates on a shared host using DNA simulated under the JC69 model and a single tree. CuEvo used single precision. The **1,022×** figure applies to phyloP scoring on this workload. For the other Marketplace track, `site_rate`, CuEvo processed **949,707 columns per second** on the same GPU. We did not time rate4site, so its relative speed is unknown.
+The benchmark used DNA simulated under the JC69 model, one tree and a shared host. CuEvo used single precision. The standalone phastCons benchmark disabled the invariant-site check for the simulated data. The SageMaker service keeps that check enabled and fits the conservation model across each submitted contig. The table measures individual statistics. The SageMaker timings below include input and output.
+
+For phyloP, CuEvo also processed 3,353 columns per second on a single CPU thread (4.9× the PHAST throughput). For `site_rate`, CuEvo processed 949,707 columns per second on the A100. We did not time rate4site.
 
 ### End-to-end SageMaker runtime
 
-We tested the scorer on human chromosome 21 using a 20-species alignment with **46,709,983 positions**. On one NVIDIA A10G (`ml.g5.xlarge`), scoring the whole chromosome and writing both tracks took **36.48 seconds** after FASTA import. From job creation to results in S3, the run took **5 minutes 13 seconds**, including the wait for capacity. [UCSC hg38 alignment used for the benchmark](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/multiz20way/maf/)
+We tested the scorer on human chromosome 21 using a 20-species alignment with **46,709,983 positions**. On one NVIDIA A10G (`ml.g5.xlarge`), scoring the whole chromosome and writing the two default tracks took **36.48 seconds** after FASTA import. From job creation to results in S3, the run took **5 minutes 13 seconds**, including the wait for capacity. [UCSC hg38 alignment used for the benchmark](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/multiz20way/maf/)
 
 | Same chromosome and tree | FASTA import | Score and write tracks | Creation to completion | SageMaker billable time |
 | --- | ---: | ---: | ---: | ---: |
 | Whole chromosome | 38.72 s | 36.48 s | 313 s | 169 s |
 | Three intervals, 43,768 positions total | 38.84 s | 8.36 s | 257 s | 145 s |
 
-Both tracks matched the whole-chromosome result exactly at every position in the three intervals. The scorer keeps a request in GPU memory when it fits and processes larger alignments in blocks. You can submit the whole chromosome in either case. These timings come from individual runs in the seller account. A separate test of the Marketplace subscription in a buyer account reproduced the certification scores at all 256 positions in a synthetic alignment.
+Both tracks matched the whole-chromosome result exactly at every position in the three intervals. For the two default tracks, CuEvo keeps the requested sites on the GPU when they fit and processes larger requests in blocks. You can submit the whole chromosome in either case. These timings come from two default-track runs in the seller account. On the earlier two-track Marketplace version, a separate buyer account reproduced the certification scores at all 256 positions in a synthetic alignment.
+
+With **all seven outputs** on the same chromosome and A10G, the whole job took **15 min 17 s** from submission to completion and returned **10,594 conserved elements**. The two original tracks matched the earlier release at all 46,709,983 positions. A separate job requested five intervals covering 43,770 positions and took **15 min 20 s**. The phastCons probabilities matched exactly at every selected position. All 3 overlapping elements had the same chromosome-wide boundaries, including one that crossed a processing-block boundary. Requesting a small range still takes time for these outputs because CuEvo fits and decodes the conservation model across the whole contig.
 
 ## Run the sample
 
-1. Get access to the **CuEvo Site Statistics** private offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
+1. Get access to the **CuEvo Site Statistics** private offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select version **Seven site statistics** and **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
 2. Use a private S3 bucket in that region and a SageMaker execution role in the subscribed account. The role must trust SageMaker, have `sagemaker:DescribeAlgorithm` on the subscribed ARN, and be able to read the input prefix and write to the output prefix. Your submitting identity needs permission to create and describe training jobs and to pass that role. The sample also uses your identity to upload inputs and download results. Check that your account has quota for one `ml.g5.xlarge` training instance.
 3. Set the following variables in the environment of a Python kernel with Boto3 and buyer-account credentials. Use the bucket name without `s3://`.
 
@@ -59,12 +63,29 @@ Put these files directly under one private S3 prefix, for example `s3://YOUR-BUC
 | Newick tree | Leaf names matching the unique FASTA species IDs, with finite, nonnegative branch lengths. Contigs can share a tree file. |
 | `request.json` | Names the files and contigs, declares their dimensions, and selects the positions to score. Use flat filenames without directory components. |
 
+### Choose your results
+
+Supply a nonempty `scores` list at the top level of the version 2 manifest. The selection applies to every contig. An omitted list returns `phyloP` and `site_rate`, including on the earlier two-track release.
+
+| Score name | What you receive |
+| --- | --- |
+| `phyloP` | Signed evidence that a site is evolving slower or faster than the neutral model. |
+| `site_rate` | Maximum-likelihood substitution rate at the site, relative to the neutral tree. |
+| `GERP_RS` | Rejected substitutions, the difference between expected and fitted substitutions on the part of the tree observed at the site. |
+| `posterior_rate` | Posterior mean rate over eight discrete gamma categories (shape 1). |
+| `relative_site_rate` | Posterior mean rate divided by the contig mean over finite-rate sites with at least two unambiguous observations. If no sites qualify, CuEvo returns ones and records a count of zero. |
+| `phastCons` | Per-site probability of conservation under a two-state model fitted to the complete submitted contig. |
+| `conserved_elements` | Full intervals of consecutive conserved states in the most likely chromosome-wide state path. |
+
+For either conservation output, include invariant sites. The conservation model requires at least 5% invariant columns, fixes the conserved rate at 0.3, and fits transition parameters across the contig. A small window still requires full-contig work for conservation and normalized rates. An element overlapping two requested ranges is returned once with its complete boundaries.
+
 Here is a version 2 request for two intervals in a chromosome alignment. Replace the dimensions with the actual sequence count and aligned width of your FASTA. Omit `regions` to score every column. Add entries to `contigs` to score multiple contigs in one job.
 
 ```json
 {
   "version": 2,
   "operation": "site-statistics",
+  "scores": ["phyloP", "site_rate", "GERP_RS", "posterior_rate", "relative_site_rate", "phastCons", "conserved_elements"],
   "contigs": [
     {
       "name": "chr21",
@@ -87,7 +108,7 @@ Here is a version 2 request for two intervals in a chromosome alignment. Replace
 
 **Background model.** CuEvo estimates F81 base frequencies from the entire FASTA for each contig, even when you select intervals. To reproduce a subset of a chromosome run, submit the same full FASTA and tree and specify the intervals in the manifest. A FASTA trimmed to an interval fits a different background. Published phyloP tracks may use a different neutral model.
 
-The sample notebook uses the shorter version 1 manifest, with `version`, `operation`, `rows` and `columns`, and fixed filenames `alignment.fasta` and `tree.nwk`. Use version 2 for named contigs, ranges or reference coordinates.
+The earlier version 1 manifest accepts `version`, `operation`, `rows` and `columns`, and fixed filenames `alignment.fasta` and `tree.nwk`. Use version 2 for score selection, named contigs, ranges or reference coordinates.
 
 ## Submit your alignment
 
@@ -97,7 +118,7 @@ You can submit from a script, the AWS CLI or any AWS SDK. For example, upload th
 aws s3 cp ./input/ "s3://$CUEVO_S3_BUCKET/cuevo/run-01/input/" --recursive
 ```
 
-Then run this Python script with the environment variables above. Use a fresh input prefix for each dataset. Size the volume for the staged FASTA, conversion files and output tracks. The 50 GiB volume and 15-minute runtime limit below are the settings used for the small buyer test.
+Then run this Python script with the environment variables above. Use a fresh input prefix for each dataset. Size the volume for the staged FASTA, conversion files and output tracks. The example settings below are for the small sample. For comparison, the all-seven chromosome 21 jobs above used 50 GiB of disk and a 10,800-second runtime limit. Allow time for full-contig fitting and decoding even when requesting a few ranges.
 
 ```python
 import os
@@ -148,14 +169,16 @@ mkdir -p result
 tar -xzf result.tar.gz -C result
 ```
 
-For one contig, `site-scores.zarr` contains three parallel arrays. Element `i` of `positions` is the coordinate of element `i` in both score tracks. Use the positions when joining disjoint ranges. With the Python package `zarr` version 3 installed:
+For one contig, `site-scores.zarr` contains the requested numeric arrays and their shared `positions` array. Element `i` of `positions` is the coordinate of element `i` in each numeric track. Use the positions when joining disjoint ranges. With the Python package `zarr` version 3 installed:
 
 ```python
 import zarr
 
 tracks = zarr.open_group("result/site-scores.zarr", mode="r")
-for name in ("positions", "phyloP", "site_rate"):
+for name in tracks.array_keys():
     print(name, tracks[name][:10])
 ```
 
-Read `site-statistics-v1.json` alongside the tracks for the coordinate system, fitted base frequencies and run diagnostics. For multiple contigs, start with the top-level `manifest.json`. Each contig has its own store and run manifest under `contigs/<name>/`. SageMaker also writes `model.tar.gz` for optional single-column inference. The complete analysis tracks are in `output.tar.gz`.
+When you request elements, read `conserved-elements.tsv` for the contig name, zero-based start and exclusive stop. A successful run with no calls returns only the header. An elements-only run returns this file and the manifest and omits the Zarr store.
+
+Read `site-statistics-v1.json` alongside the tracks for the coordinate system, fitted base frequencies and run diagnostics. For multiple contigs, start with the top-level `manifest.json`. Each contig has its requested artifacts and run manifest under `contigs/<name>/`. SageMaker also writes `model.tar.gz` for optional single-column inference. The complete analysis tracks are in `output.tar.gz`.
