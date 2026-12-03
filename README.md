@@ -1,9 +1,12 @@
-# CuEvo Site Statistics on Amazon SageMaker
+# CuEvo on Amazon SageMaker
 
 CuEvo compares aligned DNA from several species and scores how quickly each position has changed over evolution. Give it an alignment and a species tree. Choose up to seven results, from a score at each base to a list of complete conserved elements. By default you get evidence for conservation or faster evolution (`phyloP`) and an estimated substitution rate (`site_rate`).
 
+CuEvo can also compare whole elements, such as two conserved stretches of DNA. It ranks pairs by how similarly their evolutionary rates changed across branches of the species tree.
+
 You can use CuEvo to:
 
+- Find pairs of conserved elements that sped up or slowed down on the same mammalian lineages.
 - Scan a chromosome for stretches that have changed unusually slowly across mammals.
 - Score only the intervals around a set of candidate regulatory elements, using the full chromosome to estimate background base frequencies.
 - Add evolutionary scores to a table of genomic positions by joining your coordinates to the output tracks.
@@ -43,7 +46,7 @@ A separate subscribed buyer ran the four-species sample on the seven-output vers
 
 ## Run the sample
 
-1. Get access to the **CuEvo Site Statistics** private offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select version **Seven site statistics** and **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
+1. Get access to the **CuEvo Site Statistics** private offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select **Seven site statistics** for the original sample or **Regional element ERC** for the coevolution sample and **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
 2. Use a private S3 bucket in that region and a SageMaker execution role in the subscribed account. The role must trust SageMaker, have `sagemaker:DescribeAlgorithm` on the subscribed ARN, and be able to read the input prefix and write to the output prefix. Your submitting identity needs permission to create and describe training jobs and to pass that role. The sample also uses your identity to upload inputs and download results. Check that your account has quota for one `ml.g5.xlarge` training instance.
 3. Set the following variables in the environment of a Python kernel with Boto3 and buyer-account credentials. Use the bucket name without `s3://`.
 
@@ -111,6 +114,45 @@ Here is a version 2 request for two intervals in a chromosome alignment. Replace
 **Background model.** CuEvo estimates F81 base frequencies from the entire FASTA for each contig, even when you select intervals. To reproduce a subset of a chromosome run, submit the same full FASTA and tree and specify the intervals in the manifest. A FASTA trimmed to an interval fits a different background. Published phyloP tracks may use a different neutral model.
 
 The earlier version 1 manifest accepts `version`, `operation`, `rows` and `columns`, and fixed filenames `alignment.fasta` and `tree.nwk`. Use version 2 for score selection, named contigs, ranges or reference coordinates.
+
+## Rank pairs of elements by coevolution
+
+Choose the **Regional element ERC** version of the subscribed Algorithm. Use the same S3 channel, FASTA, tree and job submission shown below. The [ERC sample notebook](cuevo-element-erc.ipynb) runs a complete example with synthetic data. It submits one billable training job.
+
+For your own data, place a tab-separated BED3 or BED4 file alongside your regional alignment. Each row defines one element. A fourth column supplies its name. You can also supply the `conserved-elements.tsv` from a CuEvo site-statistics job. Include only complete intervals within the submitted region for that contig. The coordinates are zero-based and exclude the stop position.
+
+```json
+{
+  "version": 2,
+  "operation": "tree-coevolution",
+  "statistic": "fisher-z",
+  "top_k": 100,
+  "minimum_shared_branches": 20,
+  "contigs": [{
+    "name": "chr21",
+    "alignment": "chr21-window.fasta",
+    "tree": "species.nwk",
+    "rows": 20,
+    "columns": 262144,
+    "reference": {"assembly": "hg38", "start": 33000000},
+    "elements": {"file": "conserved-elements.tsv"}
+  }]
+}
+```
+
+With this reference declaration, an element starting at 33,000,000 starts in the first FASTA column. Omit `reference` to give element positions in alignment columns starting at zero. To split the FASTA into consecutive tiles, replace `elements` with `{"width": 128}`. CuEvo includes a shorter final tile. Elements within a contig must be disjoint. Adjacent rows stay separate, even if they share a name. Each contig is a separate ranking.
+
+CuEvo fits base frequencies to the submitted alignment, estimates substitutions along each branch, and adjusts each element’s rates for the branch trend shared across the submitted elements. The choice of elements can therefore affect a pair’s score. Each pair uses only branches observed for both elements. The regional release accepts 2 to 4,096 elements per contig and checks GPU memory before importing the FASTA. All candidate pairs are compared even when you ask for only a few results.
+
+The default statistic, `fisher-z`, scales the signed correlation by the number of shared branches. Choose `pearson` for the signed correlation itself. The default minimum is 20 shared branches and the lowest allowed value is 4. `top_k` defaults to 1,000 and accepts 1 through 100,000. The output ranks both positive and negative scores by absolute value. These are rankings. The service does not calculate p-values for them.
+
+The usual `output/output.tar.gz` contains three files per contig.
+
+| File | How to use it |
+| --- | --- |
+| `retained-pairs-v1.parquet` | Each row contains `left`, `right`, `score` and `shared_branches`. The first row has the largest absolute score. The table can be empty if no pair qualifies. |
+| `elements.tsv` | Join `left` and `right` to `element_id` to recover each element’s contig, start, exclusive stop and optional BED name. |
+| `tree-coevolution-v1.json` | Records the fitted frequencies, coordinate system, settings and counts of candidate, scored and retained pairs. |
 
 ## Submit your alignment
 
