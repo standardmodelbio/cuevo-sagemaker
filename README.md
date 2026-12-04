@@ -47,7 +47,7 @@ A separate subscribed buyer ran the four-species sample on the seven-output vers
 ## Run the sample
 
 1. Get access to the **CuEvo Site Statistics** private offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select **Seven site statistics** for the original sample or **Regional element ERC** for the coevolution sample and **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
-2. Use a private S3 bucket in that region and a SageMaker execution role in the subscribed account. The role must trust SageMaker, have `sagemaker:DescribeAlgorithm` on the subscribed ARN, and be able to read the input prefix and write to the output prefix. Your submitting identity needs permission to create and describe training jobs and to pass that role. The sample also uses your identity to upload inputs and download results. Check that your account has quota for one `ml.g5.xlarge` training instance.
+2. Use a private S3 bucket in that region and a SageMaker execution role in the subscribed account. The role must trust SageMaker, have `sagemaker:DescribeAlgorithm` on the subscribed ARN, and be able to read the input prefix and write to the output prefix. Your submitting identity needs permission to create and describe training jobs and to pass that role. The sample also uses your identity to upload inputs and download results. Check that your account has quota for one `ml.g5.xlarge` training instance. With a quota of one, jobs run one at a time and a second submission is refused until the first finishes.
 3. Set the following variables in the environment of a Python kernel with Boto3 and buyer-account credentials. Use the bucket name without `s3://`.
 
    ```sh
@@ -142,9 +142,9 @@ For your own data, place a tab-separated BED3 or BED4 file alongside your region
 
 With this reference declaration, an element starting at 33,000,000 starts in the first FASTA column. Omit `reference` to give element positions in alignment columns starting at zero. To split the FASTA into consecutive tiles, replace `elements` with `{"width": 128}`. CuEvo includes a shorter final tile. Elements within a contig must be disjoint. Adjacent rows stay separate, even if they share a name. Each contig is a separate ranking.
 
-CuEvo fits base frequencies to the submitted alignment, estimates substitutions along each branch, and adjusts each element’s rates for the branch trend shared across the submitted elements. The choice of elements can therefore affect a pair’s score. Each pair uses only branches observed for both elements. The regional release accepts 2 to 4,096 elements per contig and checks GPU memory before importing the FASTA. All candidate pairs are compared even when you ask for only a few results.
+CuEvo fits base frequencies to the submitted alignment, estimates substitutions along each branch, and adjusts each element’s rates for the branch trend shared across the submitted elements. The choice of elements can therefore affect a pair’s score. Each pair uses only branches observed for both elements. The regional release accepts 2 to 4,096 elements per contig and checks GPU memory before importing the FASTA. All candidate pairs are compared even when you ask for only a few results. At the 4,096-element ceiling, a 20-species, 262,144-column window split into 64-column tiles has 8.4 million candidate pairs. That job used 99 billable seconds on one `ml.g5.xlarge`.
 
-The default statistic, `fisher-z`, scales the signed correlation by the number of shared branches. Choose `pearson` for the signed correlation itself. The default minimum is 20 shared branches and the lowest allowed value is 4. `top_k` defaults to 1,000 and accepts 1 through 100,000. The output ranks both positive and negative scores by absolute value. These are rankings. The service does not calculate p-values for them.
+The default statistic, `fisher-z`, scales the signed correlation by the number of shared branches. It equals `atanh(r) × sqrt(n − 3)`, where `r` is the Pearson correlation and `n` is the number of shared branches for that pair. Choose `pearson` for `r` itself. The default minimum is 20 shared branches and the lowest allowed value is 4. `top_k` defaults to 1,000 and accepts 1 through 100,000. The output ranks both positive and negative scores by absolute value. These are rankings. The service does not calculate p-values for them. Two runs of the same request can differ in the fifth decimal place of a score. In our tests the largest difference was 4.3e-5 and the order of the pairs did not change.
 
 The usual `output/output.tar.gz` contains three files per contig.
 
@@ -201,7 +201,29 @@ print("Job:", job)
 print("Result when completed:", f"{output}/{job}/output/output.tar.gz")
 ```
 
-Check the job in the SageMaker console under **Training jobs**. If it fails, inspect the failure reason there or in `DescribeTrainingJob.FailureReason`. For an access error mentioning the Algorithm, check the execution role's permission to describe the exact subscribed ARN. For input errors, check declared dimensions, species IDs and interval bounds. SageMaker stages the files on disk before CuEvo validates them.
+Check the job in the SageMaker console under **Training jobs**.
+
+## Check a request before you submit it
+
+CuEvo validates the request after SageMaker has started the instance and staged your files. A rejected request therefore takes several minutes and is billed like a short job. In our tests each one used 94 to 110 billable seconds. Run the checker in this repository on your input folder first:
+
+```sh
+python check_request.py ./input
+```
+
+It needs only the Python standard library. It reports mismatched dimensions, species that differ between the FASTA and the tree, FASTA rows of unequal length, missing files, intervals that overlap or fall outside the alignment, element counts outside the limit and settings outside their allowed range. It covers the common causes of rejection. Passing it does not guarantee that the job will be accepted.
+
+## If a job fails
+
+Read the failure reason in the console or in `DescribeTrainingJob.FailureReason`. For a rejected request it holds a category and no further detail, for example `AlgorithmError: invalid-request: CuEvo analysis failed.` The CloudWatch log for the job has the same category. Use the category to narrow down the cause.
+
+| Category | What to check |
+| --- | --- |
+| `invalid-config` | `request.json` is not valid JSON. |
+| `tree` | Every FASTA species ID matches a tree leaf, and every branch has a length. |
+| `invalid-request` | Everything else. Check `rows` and `columns` against the FASTA, that all FASTA rows have the same length, that every named file is in the input prefix as a plain filename, that regions and elements are sorted, disjoint and inside the alignment, that there are 2 to 4,096 elements, and that `statistic`, `top_k`, `minimum_shared_branches` and `scores` hold allowed values. Also check that the request's `operation` is one that your Algorithm version runs. |
+
+For an access error mentioning the Algorithm, check the execution role's permission to describe the exact subscribed ARN.
 
 ## Read the results
 
@@ -226,3 +248,28 @@ for name in tracks.array_keys():
 When you request elements, read `conserved-elements.tsv` for the contig name, zero-based start and exclusive stop. A successful run with no calls returns only the header. An elements-only run returns this file and the manifest and omits the Zarr store.
 
 Read `site-statistics-v1.json` alongside the tracks for the coordinate system, fitted base frequencies and run diagnostics. For multiple contigs, start with the top-level `manifest.json`. Each contig has its requested artifacts and run manifest under `contigs/<name>/`. SageMaker also writes `model.tar.gz` for optional single-column inference. The complete analysis tracks are in `output.tar.gz`.
+
+## What we checked in a buyer account
+
+On December 4, 2026 we ran 35 jobs through the subscribed Algorithm versions in a buyer account, using simulated alignments with a known answer and one real 20-species window. These checks show that the service recovers signal we planted and that its options agree with each other. They do not compare CuEvo with another implementation of the same statistics, and the simulated alignments have no alignment error.
+
+**Regional element ERC.** We simulated 24 species and 17 elements. Two pairs of elements shared their rate changes across branches and one pair had opposite changes.
+
+- The three planted pairs ranked first, second and third of 136, with scores of 14.8, 13.4 and −8.0. The next pair scored 3.9.
+- Defining the same elements by BED file, by `width` or in reference coordinates gave the same ranking, with scores within 5e-5. So did a FASTA with lowercase bases, wrapped lines, header descriptions and shuffled rows.
+- With one species entirely gapped in one element, pairs that include that element used 45 of 46 branches and the planted pairs still ranked first to third.
+- The `conserved-elements.tsv` from a site-statistics job was accepted as the element file with its header row.
+
+**Seven site statistics.** We simulated 24 species and 60,000 columns with six conserved blocks at 0.08 times the neutral rate and one block at 3 times.
+
+| Track | Neutral | Conserved | Fast |
+| --- | ---: | ---: | ---: |
+| `phyloP` | 0.07 | 1.48 | −1.90 |
+| `site_rate` | 1.04 | 0.085 | 5.38 |
+| `GERP_RS` | −0.12 | 2.52 | −12.07 |
+| `phastCons` | 0.00 | 1.00 | 0.00 |
+
+- All six conserved blocks were returned as elements. Each boundary was within 3 bases of the planted one.
+- A request for two windows in reference coordinates returned values identical to the whole-contig run at every selected position, for all six tracks.
+
+**Malformed requests.** Nineteen requests with one deliberate error each were rejected. None produced a result. The errors were the ones listed under [If a job fails](#if-a-job-fails).
