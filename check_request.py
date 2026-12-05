@@ -14,12 +14,13 @@ import re
 import sys
 from pathlib import Path
 
+DNA = set("ACGTRYSWKMBDHVN-.?*")
 SCORES = {"phyloP", "site_rate", "GERP_RS", "posterior_rate", "relative_site_rate",
           "phastCons", "conserved_elements"}
 
 
 def fasta_shape(path):
-    names, widths, width = [], [], 0
+    names, widths, width, symbols = [], [], 0, set()
     with path.open() as handle:
         for line in handle:
             if line.startswith(">"):
@@ -29,9 +30,10 @@ def fasta_shape(path):
                 width = 0
             else:
                 width += len(line.strip())
+                symbols.update(line.strip().upper())
     if names:
         widths.append(width)
-    return names, widths
+    return names, widths, symbols
 
 
 def intervals(rows, label, low, high, problems):
@@ -80,7 +82,12 @@ def check(folder):
                 files[key] = folder / name
         columns = contig.get("columns")
         if "alignment" in files:
-            names, widths = fasta_shape(files["alignment"])
+            names, widths, symbols = fasta_shape(files["alignment"])
+            if symbols - DNA:
+                problems.append(
+                    f"{tag} the alignment is not DNA (found {''.join(sorted(symbols - DNA))}); "
+                    "write thymine as T, and note that RNA and protein are not accepted"
+                )
             if len(names) != contig.get("rows"):
                 problems.append(f"{tag} rows is {contig.get('rows')} but the FASTA has {len(names)} sequences")
             if len(set(names)) != len(names):

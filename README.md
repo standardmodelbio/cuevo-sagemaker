@@ -64,7 +64,7 @@ Put these files directly under one private S3 prefix, for example `s3://YOUR-BUC
 
 | File | Contents |
 | --- | --- |
-| Aligned DNA FASTA | One row per species, all the same aligned width. Wrapped lines, lowercase bases and IUPAC ambiguity symbols are supported. The first word of each header is the species ID. |
+| Aligned DNA FASTA | DNA only: write thymine as `T`. RNA written with `U` and protein alignments are rejected. One row per species, all the same aligned width. Wrapped lines, lowercase bases and IUPAC ambiguity symbols are supported. The first word of each header is the species ID. |
 | Newick tree | Leaf names matching the unique FASTA species IDs, with finite, nonnegative branch lengths. Contigs can share a tree file. |
 | `request.json` | Names the files and contigs, declares their dimensions, and selects the positions to score. Use flat filenames without directory components. |
 
@@ -211,7 +211,7 @@ CuEvo validates the request after SageMaker has started the instance and staged 
 python check_request.py ./input
 ```
 
-It needs only the Python standard library. It reports mismatched dimensions, species that differ between the FASTA and the tree, FASTA rows of unequal length, missing files, intervals that overlap or fall outside the alignment, element counts outside the limit and settings outside their allowed range. It covers the common causes of rejection. Passing it does not guarantee that the job will be accepted.
+It needs only the Python standard library. It reports sequences that are not DNA, mismatched dimensions, species that differ between the FASTA and the tree, FASTA rows of unequal length, missing files, intervals that overlap or fall outside the alignment, element counts outside the limit and settings outside their allowed range. It covers the common causes of rejection. Passing it does not guarantee that the job will be accepted.
 
 ## If a job fails
 
@@ -221,7 +221,7 @@ Read the failure reason in the console or in `DescribeTrainingJob.FailureReason`
 | --- | --- |
 | `invalid-config` | `request.json` is not valid JSON. |
 | `tree` | Every FASTA species ID matches a tree leaf, and every branch has a length. |
-| `invalid-request` | Everything else. Check `rows` and `columns` against the FASTA, that all FASTA rows have the same length, that every named file is in the input prefix as a plain filename, that regions and elements are sorted, disjoint and inside the alignment, that there are 2 to 4,096 elements, and that `statistic`, `top_k`, `minimum_shared_branches` and `scores` hold allowed values. Also check that the request's `operation` is one that your Algorithm version runs. |
+| `invalid-request` | Everything else. Check that the alignment is DNA with `T`, not RNA or protein. Check `rows` and `columns` against the FASTA, that all FASTA rows have the same length, that every named file is in the input prefix as a plain filename, that regions and elements are sorted, disjoint and inside the alignment, that there are 2 to 4,096 elements, and that `statistic`, `top_k`, `minimum_shared_branches` and `scores` hold allowed values. Also check that the request's `operation` is one that your Algorithm version runs. |
 
 For an access error mentioning the Algorithm, check the execution role's permission to describe the exact subscribed ARN.
 
