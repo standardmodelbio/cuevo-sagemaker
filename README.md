@@ -1,5 +1,53 @@
 # CuEvo on Amazon SageMaker
 
+Choose **Population genetics and GWAS** in the **CuEvo Comparative Genomics** Marketplace listing to access all eight operations through one subscribed Algorithm ARN in US East (N. Virginia). Older versions have different capabilities. Use one operation per network-isolated SageMaker training job. Inputs and outputs stay in your AWS account. No endpoint is required.
+
+[Run an example](#run-the-sample) · [Open the eight-operation notebook](cuevo-operations.ipynb) · [Browse synthetic inputs](examples/)
+
+## Choose an analysis
+
+Each link opens a complete synthetic input channel. The final column describes the expected result for those files. The examples demonstrate the interface and have no biological interpretation.
+
+| Operation | Input | Example result |
+| --- | --- | --- |
+| [`site-statistics`](examples/site-statistics/) | Aligned FASTA and Newick tree | Six numeric Zarr tracks across 256 positions and a conserved interval in TSV |
+| [`tree-coevolution`](examples/tree-coevolution/) | Alignment, tree and element definitions | Five ranked pairs from eight tiles, with Fisher z scores and shared-branch counts |
+| [`population-statistics`](examples/population-statistics/) | Regional VCF and sample roster | Allele counts and frequencies, Hudson FST, complete-call QC, KING kinship and dosage LD (r and r²) |
+| [`population-diversity`](examples/population-diversity/) | Per-sample gVCFs, accessibility BED, reference and mutation rates | Nucleotide diversity, Watterson’s θ, Tajima’s D, folded frequency spectrum and observed/expected constraint |
+| [`population-demography`](examples/population-demography/) | VCFs, genetic maps and target/outgroup IDs | 2,340 locus pairs, decay curves, founder age and intensity, jackknife and permutation results |
+| [`population-relatedness`](examples/population-relatedness/) | BGZF VCF with genotype quality and depth | Genotype QC, KING, PC-Relate, IBD estimates, six retained relationships and two trios |
+| [`population-fingerprint`](examples/population-fingerprint/) | Candidate VCF and observed base counts | Three shared markers, tied first ranks, one unscored candidate and exclusion reasons |
+| [`gwas`](examples/gwas/) | PLINK BED/BIM/FAM and phenotype TSV | 27 association rows for nine variants and three traits, including three uninformative rows |
+
+## Run the sample
+
+1. Get access to the **CuEvo Comparative Genomics** offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select **Population genetics and GWAS** and **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
+2. Use a private S3 bucket in that region and a SageMaker execution role in the subscribed account. The role must trust SageMaker, have `sagemaker:DescribeAlgorithm` on the subscribed ARN, and be able to read the input prefix and write to the output prefix. Your submitting identity needs permission to create and describe training jobs and to pass that role. The sample also uses your identity to upload inputs and download results. Check that your account has quota for the training instance selected below.
+3. Set the following variables in the environment of a Python 3.11+ kernel with boto3, pyarrow and buyer-account credentials. Use the bucket name without `s3://`.
+
+   ```sh
+   export CUEVO_ALGORITHM_ARN='<ARN from your Marketplace subscription>'
+   export CUEVO_EXECUTION_ROLE_ARN='<your SageMaker execution role ARN>'
+   export CUEVO_S3_BUCKET='<your bucket name>'
+   ```
+
+4. Open the [operations notebook](cuevo-operations.ipynb). If you use separate buckets, set `CUEVO_OUTPUT_BUCKET` to your output bucket name. Choose an operation, review its inputs and instance, then submit once. The notebook downloads and previews the result. Each submission is billable. Your Marketplace agreement sets the software price. AWS bills training compute and storage separately.
+
+## Prepare population and GWAS studies
+
+Use the linked example's version 3 `request.json` as a template. Put the manifest and the named files directly under a new private S3 prefix. Use flat filenames. The manifest selects the operation. Keep VCF POS one-based. Request intervals are zero-based with an exclusive stop. Keep identifiers and allele orientation consistent across files.
+
+- **Statistics** accepts prefiltered PASS diploid biallelic SNVs from one contig. The roster selects samples for every statistic. Hudson FST requires exactly two populations. QC flags do not filter other outputs. Read the JSON report and Parquet tables.
+- **Diversity** uses reference blocks and SNVs from one sorted gVCF per person. Missing records supply no callable chromosomes. Use block DP and GQ minima. The BED selects accessible bases. For constraint, supply the matching FASTA region and trinucleotide rates. Inspect null reasons and information flags in the JSON results.
+- **Demography** needs a genetic position for every retained marker in order. Map TSV positions are zero-based. Specify M or cM consistently. The allele-sharing Parquet table preserves pair order. Review fit convergence and undefined bins in the report before using estimates.
+- **Relatedness** needs exact sample and record counts, PASS diploid autosomal SNVs, GT, GQ and AD or DP. Prune markers upstream. Set `pcs` to 0 for KING alone or a positive count for PC-Relate. Read `cohort.relatedness.json`, the compressed pairs table and family TSVs.
+- **Fingerprints** use zero-based support positions and exact REF/ALT matches. Pool all nonreference observations for the final count. Use the same ordered roster in each VCF. Correlations describe compatibility and do not provide calibrated identity probabilities.
+- **GWAS** uses additive hardcalls on autosomal biallelic SNVs. Confirm BIM A2 is reference before setting `bim_a2_is_ref` to true. Effects count A1. Alternatively use a PASS VCF with GT and omit that flag. Effects then count ALT. Match phenotype and numeric covariate rows by unique IID. Use continuous, binary or ordered categorical outcomes with family `continuous`, `binary` or `ordinal`. Specify level order for ordinal traits. Check `nulls.json` and the status in each Parquet row before using beta, standard error or −log₁₀(p). This version uses fixed effects.
+
+Use one `ml.g5.xlarge` for site statistics, tree coevolution and relatedness. For the other examples use one `ml.m5.xlarge` if your agreement includes CPU training. A GPU instance can also run the CPU workflows. For GWAS, select `"device": "cuda"` on a GPU instance for CUDA scoring. The default is CPU. Check both your subscribed offer and service quota before submitting.
+
+## Alignment analysis
+
 CuEvo compares aligned DNA from several species and scores how quickly each position has changed over evolution. Give it an alignment and a species tree. Choose up to seven results, from a score at each base to a list of complete conserved elements. By default you get evidence for conservation or faster evolution (`phyloP`) and an estimated substitution rate (`site_rate`).
 
 CuEvo can also compare whole elements, such as two conserved stretches of DNA. It ranks pairs by how similarly their evolutionary rates changed across branches of the species tree.
@@ -44,21 +92,7 @@ With **all seven outputs** on the same chromosome and A10G, the whole job took *
 
 A separate subscribed buyer ran the four-species sample on the seven-output version. All six Zarr tracks matched the certification result exactly at all 256 positions. The buyer also recovered the same single conserved interval, from column 32 up to but excluding column 172.
 
-## Run the sample
-
-1. Get access to the **CuEvo Site Statistics** private offer and activate the subscription in the AWS account that will run the jobs. In AWS Marketplace, open the subscribed product, choose **Continue to configuration**, select **Seven site statistics** for the original sample or **Regional element ERC** for the coevolution sample and **US East (N. Virginia)**, and copy the SageMaker Algorithm ARN. For access or support, contact [model-support@standardmodel.bio](mailto:model-support@standardmodel.bio).
-2. Use a private S3 bucket in that region and a SageMaker execution role in the subscribed account. The role must trust SageMaker, have `sagemaker:DescribeAlgorithm` on the subscribed ARN, and be able to read the input prefix and write to the output prefix. Your submitting identity needs permission to create and describe training jobs and to pass that role. The sample also uses your identity to upload inputs and download results. Check that your account has quota for one `ml.g5.xlarge` training instance.
-3. Set the following variables in the environment of a Python kernel with Boto3 and buyer-account credentials. Use the bucket name without `s3://`.
-
-   ```sh
-   export CUEVO_ALGORITHM_ARN='<ARN from your Marketplace subscription>'
-   export CUEVO_EXECUTION_ROLE_ARN='<your SageMaker execution role ARN>'
-   export CUEVO_S3_BUCKET='<your bucket name>'
-   ```
-
-4. Run the [sample notebook](cuevo-site-statistics.ipynb). It uploads a four-species alignment, submits one billable GPU job and shows where to retrieve the archive. Your Marketplace agreement sets the software price. AWS bills training compute and storage separately.
-
-## Prepare your own data
+## Prepare your own alignment
 
 Put these files directly under one private S3 prefix, for example `s3://YOUR-BUCKET/cuevo/run-01/input/`. Upload them as individual, uncompressed files.
 
@@ -117,7 +151,7 @@ The earlier version 1 manifest accepts `version`, `operation`, `rows` and `colum
 
 ## Rank pairs of elements by coevolution
 
-Choose the **Regional element ERC** version of the subscribed Algorithm. Use the same S3 channel, FASTA, tree and job submission shown below. The [ERC sample notebook](cuevo-element-erc.ipynb) runs a complete example with synthetic data. It submits one billable training job.
+Choose **Population genetics and GWAS** or the earlier **Regional element ERC** version of the subscribed Algorithm. Use the same S3 channel, FASTA, tree and job submission shown below. The [ERC sample notebook](cuevo-element-erc.ipynb) runs a complete example with synthetic data. It submits one billable training job.
 
 For your own data, place a tab-separated BED3 or BED4 file alongside your regional alignment. Each row defines one element. A fourth column supplies its name. You can also supply the `conserved-elements.tsv` from a CuEvo site-statistics job. Include only complete intervals within the submitted region for that contig. The coordinates are zero-based and exclude the stop position.
 
