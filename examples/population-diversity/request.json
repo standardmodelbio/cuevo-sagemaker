@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "operation": "population-diversity",
+  "reference": "synthetic",
+  "contig": "chr1",
+  "start": 100,
+  "stop": 2100,
+  "gvcfs": [
+    "a.g.vcf",
+    "b.g.vcf"
+  ],
+  "accessibility": "mask.bed",
+  "block_quality": "minimum",
+  "min_gq": 20,
+  "min_depth": 5,
+  "statistics": [
+    "nucleotide_diversity",
+    "watterson_theta",
+    "tajimas_d",
+    "folded_sfs",
+    "observed_expected_constraint"
+  ],
+  "constraint": {
+    "sequence": "region.fa",
+    "rates": "rates.json",
+    "rate_source": "synthetic flat rate",
+    "window": 1000,
+    "maximum_allele_frequency": 0.5
+  }
+}

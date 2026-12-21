@@ -1,0 +1,88 @@
+{
+  "version": 3,
+  "operation": "population-demography",
+  "reference": "synthetic",
+  "target": [
+    "t0",
+    "t1",
+    "t2",
+    "t3",
+    "t4",
+    "t5",
+    "t6",
+    "t7"
+  ],
+  "outgroup": [
+    "o0",
+    "o1",
+    "o2",
+    "o3"
+  ],
+  "genetic_units": "cM",
+  "bin_edges": [
+    0,
+    0.75,
+    1.25,
+    1.75,
+    2.25,
+    2.75,
+    3.25,
+    3.75,
+    4.25,
+    4.75,
+    5.25
+  ],
+  "compatibility_source": "Same synthetic marker and map design",
+  "contigs": [
+    {
+      "name": "chr1",
+      "start": 100,
+      "stop": 500,
+      "variants": "chr1.vcf",
+      "map": "chr1.tsv",
+      "map_source": "synthetic linear map",
+      "pairs": "all"
+    },
+    {
+      "name": "chr2",
+      "start": 100,
+      "stop": 500,
+      "variants": "chr2.vcf",
+      "map": "chr2.tsv",
+      "map_source": "synthetic linear map",
+      "pairs": "all"
+    },
+    {
+      "name": "chr3",
+      "start": 100,
+      "stop": 500,
+      "variants": "chr3.vcf",
+      "map": "chr3.tsv",
+      "map_source": "synthetic linear map",
+      "pairs": "all"
+    }
+  ],
+  "fit": {
+    "age_bounds_generations": [
+      1,
+      300
+    ],
+    "distance_range_morgans": [
+      0,
+      0.0525
+    ],
+    "undefined_bins": "exclude",
+    "jackknife": {
+      "weights": {
+        "chr1": 1,
+        "chr2": 1,
+        "chr3": 1
+      },
+      "source": "Equal synthetic chromosome lengths"
+    }
+  },
+  "permutation": {
+    "seed": 42,
+    "replicates": 3
+  }
+}

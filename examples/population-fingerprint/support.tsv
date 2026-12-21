@@ -1,0 +1,8 @@
+contig	position	ref	alt	reference_support	pooled_nonreference_support
+chr1	100	A	G	9	1
+chr2	100	C	T	1	9
+chr1	110	T	C	5	5
+chr1	120	G	A	5	5
+chr1	130	A	T	1	9
+chr2	110	G	C	1	1
+chr2	150	A	T	8	2

@@ -1,0 +1,1 @@
+{"version": 2, "operation": "tree-coevolution", "statistic": "fisher-z", "top_k": 5, "minimum_shared_branches": 4, "contigs": [{"name": "whole", "alignment": "alignment.fasta", "tree": "tree.nwk", "rows": 4, "columns": 256, "elements": {"width": 32}}]}

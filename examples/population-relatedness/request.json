@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "operation": "population-relatedness",
+  "variants": "panel.vcf.gz",
+  "samples": 128,
+  "records": 4096,
+  "pcs": 2,
+  "threshold": 0.125,
+  "min_gq": 20,
+  "min_depth": 10
+}

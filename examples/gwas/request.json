@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "operation": "gwas",
+  "genome_build": "synthetic",
+  "phenotypes": "traits.tsv",
+  "covariates": [
+    "x"
+  ],
+  "traits": [
+    {
+      "column": "y",
+      "family": "continuous"
+    },
+    {
+      "column": "b",
+      "family": "binary"
+    },
+    {
+      "column": "o",
+      "family": "ordinal",
+      "levels": [
+        0,
+        1,
+        2
+      ]
+    }
+  ],
+  "genotypes": "study.bed",
+  "bim_a2_is_ref": true
+}

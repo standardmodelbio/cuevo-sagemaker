@@ -1,0 +1,10 @@
+{
+  "version": 3,
+  "operation": "population-fingerprint",
+  "reference": "GRCh38",
+  "support": "support.tsv",
+  "panels": [
+    {"variants": "candidates.vcf", "contig": "chr1", "start": 100, "stop": 151},
+    {"variants": "candidates.vcf", "contig": "chr2", "start": 100, "stop": 151}
+  ]
+}

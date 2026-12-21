@@ -1,0 +1,1 @@
+{"version": 2, "operation": "site-statistics", "scores": ["phyloP", "site_rate", "GERP_RS", "posterior_rate", "relative_site_rate", "phastCons", "conserved_elements"], "contigs": [{"name": "whole", "alignment": "alignment.fasta", "tree": "tree.nwk", "rows": 4, "columns": 256}]}
